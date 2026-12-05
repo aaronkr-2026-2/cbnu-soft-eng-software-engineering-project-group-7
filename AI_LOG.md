@@ -188,3 +188,9 @@ The project owner ran the checks and tested the application locally.
 **Repository status:**
 Changes are prepared locally. GitHub commit, push and Actions success have not yet been verified.
 
+## Week 5 · Product discovery
+ChatGPT used the existing README, Sprint 01, dashboard and API evidence, and the Week 5 slides to draft personas, scenarios, stories, a feature audit, issue text and a build-log entry. The owner confirmed that no interview has taken place. The assistant role is a hypothesis. A separate assistant dashboard was cut from proposed scope. Source inspection identified a final-seat concurrency question, with runtime verification still pending. Human review, interview corrections, signatures and GitHub issue links are outstanding.
+
+### Week 5 follow-up — simulated learner feedback
+
+ChatGPT role-played P2 and suggested three interview hypotheses about schedule priority, retrieving confirmation and handling a full class. The suggestions are marked as provisional in the product documents. Real-person validation is pending.

@@ -1,4 +1,4 @@
-﻿# K-Learn Hub - Build Log
+# K-Learn Hub - Build Log
 
 ## 2026-11-20 - Reliable Programming and Code Style Pass
 
@@ -56,3 +56,13 @@ After refactoring, ESLint, Prettier, and the production build all completed succ
 ### 7. AI Usage
 
 See the repository root `AI_LOG.md` for the AI assistance record.
+
+## Week 5 · Features, scenarios and stories — draft for team review
+
+Reviewing the registration workflow revealed a difference between displaying a free seat and promising that seat to a learner. The dashboard can show a useful count when someone opens the schedule, but another learner can register while the first person is filling out the form. That observation connects the student scenario to an existing sprint backlog item and gives the team a measurable acceptance check for the final seat.
+
+The setup assistant scenario raised a different question. A teacher might delegate entry of dates and times without wanting to share student email addresses. A separate dashboard would add screens before the team knows whether teachers actually delegate this task. The feature list therefore reuses the class editor and defers assistant permissions until that assumption is checked. Drafting and publishing were also combined into one class lifecycle in the product inventory.
+
+The learner profile still needs an interview. The team should record three actual corrections, revise the affected stories and link the resulting GitHub Issues before submission.
+
+Team review and signatures: pending.
