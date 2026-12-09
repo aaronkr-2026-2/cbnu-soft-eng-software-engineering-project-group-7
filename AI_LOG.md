@@ -194,3 +194,33 @@ ChatGPT used the existing README, Sprint 01, dashboard and API evidence, and the
 ### Week 5 follow-up — simulated learner feedback
 
 ChatGPT role-played P2 and suggested three interview hypotheses about schedule priority, retrieving confirmation and handling a full class. The suggestions are marked as provisional in the product documents. Real-person validation is pending.
+
+
+---
+
+## 2026-12-09 - Reliable Programming: Final CI Fix
+
+**Tools used:** ChatGPT, VS Code, PowerShell, GitHub Actions, ESLint, pnpm.
+
+**What I worked on:**
+- Reviewed the Reliable Programming requirements.
+- Added coding conventions, formatting and linting configuration.
+- Added a GitHub Actions workflow to run ESLint.
+- Added reusable input validation helpers and improved class creation validation.
+- Refactored the class creation form into a separate component.
+
+**Local verification:**
+- ESLint passed locally.
+- Prettier format check passed locally.
+- Production build passed locally.
+- Valid class creation was tested in the browser.
+
+**CI troubleshooting:**
+- The first GitHub Actions run failed because the pnpm cache configuration referenced a missing lockfile path.
+- Updated the workflow configuration and pushed a follow-up fix.
+- The latest workflow run must be checked to confirm the final result.
+
+**Remaining limitations:**
+- Direct API invalid-input tests and API failure/retry scenarios still need verification.
+
+**Human review:** The project owner reviewed the changes and ran the local checks.
