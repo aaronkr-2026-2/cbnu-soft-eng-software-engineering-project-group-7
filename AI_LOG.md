@@ -224,3 +224,6 @@ ChatGPT role-played P2 and suggested three interview hypotheses about schedule p
 - Direct API invalid-input tests and API failure/retry scenarios still need verification.
 
 **Human review:** The project owner reviewed the changes and ran the local checks.
+
+## 2026-12-10 — Retrospective Weeks 6–13 and Pages demo
+Tool: ChatGPT. Requested: complete current milestones and make a GitHub-hostable project demo. AI inspected the supplied repository, authored a static class-management demo, regression tests, SQL guard, validation changes, workflows and engineering documentation. Local test results: 9 JS + 3 SQLite passed. AI initially proposed a vocabulary-learning direction before seeing source; source confirmed class scheduling, so that proposal was rejected. The Pages-only path was selected instead of attempting to host a dynamic API on Pages. Team acceptance, real interview, peer review, license approval, original full-stack build and live deployment are pending; no fabricated evidence.

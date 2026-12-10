@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createClass,setStatus,register,seed} from '../demo/model.mjs';
+const input={title:'Test class',level:'Beginner',date:'2026-12-15',time:'10:00',capacity:1};const student={name:'Demo Student',email:'student@example.com'};const setup=()=>{const s={nextId:1,classes:[]};return [s,createClass(s,input)];};
+test('draft is default',()=>{const [s,c]=setup();assert.equal(c.status,'draft');assert.equal(s.classes.length,1);});
+test('invalid date rejected',()=>assert.throws(()=>createClass({nextId:1,classes:[]},{...input,date:'2026-02-30'})));
+test('invalid time and capacity rejected',()=>{for(const fields of [{time:'25:00'},{capacity:0},{capacity:1.5}])assert.throws(()=>createClass({nextId:1,classes:[]},{...input,...fields}));});
+test('draft cannot accept bookings',()=>{const [s,c]=setup();assert.throws(()=>register(s,c.id,student),/not open/);});
+test('publish and reserve last seat',()=>{const [s,c]=setup();setStatus(s,c.id,'published');register(s,c.id,student);assert.equal(c.registrations.length,1);assert.throws(()=>register(s,c.id,{name:'Other Student',email:'other@example.com'}),/full/);});
+test('duplicate email case insensitive',()=>{const s=seed(),c=s.classes[0];register(s,c.id,student);assert.throws(()=>register(s,c.id,{...student,email:'STUDENT@example.com'}),/Already/);});
+test('cancel blocks booking',()=>{const [s,c]=setup();setStatus(s,c.id,'cancelled');assert.throws(()=>register(s,c.id,student),/not open/);});
+test('reject real email domain',()=>{const s=seed();assert.throws(()=>register(s,s.classes[0].id,{name:'Demo',email:'person@gmail.com'}));});
+test('serialized state retains roster',()=>{const s=seed();register(s,s.classes[0].id,student);assert.deepEqual(JSON.parse(JSON.stringify(s)),s);});

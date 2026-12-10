@@ -66,3 +66,6 @@ The setup assistant scenario raised a different question. A teacher might delega
 The learner profile still needs an interview. The team should record three actual corrections, revise the affected stories and link the resulting GitHub Issues before submission.
 
 Team review and signatures: pending.
+
+## 2026-12-10 — Weeks 6–13 retrospective
+Added independent Pages demo and CI, SQL write guard for seat allocation, improved API validation and engineering docs. 9 Node and 3 SQLite tests passed locally. See docs/engineering/checklist.md at repository root for remaining evidence. Full-stack build and D1 integration remain unverified, as do peer review and actual deployment.

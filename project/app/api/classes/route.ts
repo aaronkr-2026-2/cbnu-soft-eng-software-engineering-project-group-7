@@ -42,7 +42,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as Record<string, unknown>;
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) return Response.json({ error: "Invalid payload." }, { status: 400 });
     const payload = {
       title: String(body.title ?? "").trim(),
       description: String(body.description ?? "").trim(),
@@ -59,6 +60,7 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!isValidText(payload.level, 1, 50)) return Response.json({ error: "Invalid level." }, { status: 400 });
     if (!isValidDate(payload.classDate)) {
       return Response.json({ error: "Please enter a valid class date." }, { status: 400 });
     }

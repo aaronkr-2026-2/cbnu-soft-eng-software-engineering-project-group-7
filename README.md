@@ -637,3 +637,6 @@ Before accepting any new feature, ask:
 
 If the answer is no, place it in a later roadmap stage rather than the MVP.
 
+
+## December 10 update — runnable GitHub Pages demonstration
+A standalone, browser-local demo of the class scheduling and registration lifecycle is in `demo/`. See [deployment instructions](UPLOAD_GUIDE.md), [engineering checklist](docs/engineering/checklist.md), [architecture](docs/engineering/architecture.md), [API documentation](docs/engineering/api.md), and [test report](docs/engineering/testing.md). Run `python -m http.server 8000 --directory demo` for local preview. Expected Pages URL (not verified live): https://aaronkr-2026-2.github.io/cbnu-soft-eng-software-engineering-project-group-7/ . Demo is not a real authenticated multi-user system; use fictional data only. Original full-stack code remains in `project/`.
