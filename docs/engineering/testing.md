@@ -12,3 +12,6 @@ Changes: input checks added to backend routes; browser-local model separated fro
 3. Try duplicate and full class, cancel class, reset local state; test narrow screen.
 4. Peer reviews changes to model, SQL migration, routes and workflow; record actual reviewer, date, findings and PR URL.
 5. Confirm CI run URL and Pages URL after pushing. Review the original backend separately with real D1 and authorization before exposing it.
+
+## V2 regression update (2026-12-10)
+18 JavaScript tests passed (including nine new tests for migration, seeded workspace, editing, withdrawal, assignments, attendance and scoring); 3 SQLite tests passed. `node --check demo/app.mjs` passed. Chromium browser test attempted but blocked at localhost navigation by environment policy. UI acceptance and deployed URL verification remain pending.

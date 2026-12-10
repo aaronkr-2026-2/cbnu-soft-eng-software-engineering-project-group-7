@@ -69,3 +69,6 @@ Team review and signatures: pending.
 
 ## 2026-12-10 — Weeks 6–13 retrospective
 Added independent Pages demo and CI, SQL write guard for seat allocation, improved API validation and engineering docs. 9 Node and 3 SQLite tests passed locally. See docs/engineering/checklist.md at repository root for remaining evidence. Full-stack build and D1 integration remain unverified, as do peer review and actual deployment.
+
+## V2 browser-local workspace — 2026-12-10
+Extended the static demo outside `project/` into student and teacher workspaces. Preserved backend code. Added nine JavaScript regression tests (18 passing total); three SQLite guards still pass. Browser automation blocked by localhost policy. Deployment and user acceptance pending.
