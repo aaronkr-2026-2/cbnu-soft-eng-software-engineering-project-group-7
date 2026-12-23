@@ -1,81 +1,102 @@
-# K-Learn Hub | Group 7
+# K-Learn Hub
 
-**CBNU · Advanced Software Engineering · December 2026**
+**Korean class scheduling and student registration** · Group 7 · Advanced Software Engineering, Chungbuk National University
 
-A Korean-language learning and classroom management workspace for independent teachers and students. The original registration MVP has been extended into an interactive learning-management demonstration.
+K-Learn Hub helps independent Korean-language teachers manage classes, enrollment and student progress. The original scheduling MVP (server-backed) is complemented by an interactive learning workspace (browser-local) with vocabulary, grammar, TOPIK-style practice, assignments, attendance, announcements and analytics.
 
 ## Live demo
 
-[Open K-Learn Hub on GitHub Pages](https://aaronkr-2026-2.github.io/cbnu-soft-eng-software-engineering-project-group-7/)
+[Open K-Learn Hub on GitHub Pages](https://aaronkr-2026-2.github.io/cbnu-soft-eng-software-engineering-project-group-7/) — the existing deployed workspace was opened and verified on 23 December 2026. **This new revision is not yet pushed or redeployed.** The Pages workflow deploys the full learning demo from `demo/`. It is a browser-local demonstration, not a shared live database. See [Deployment](docs/architecture/DEPLOYMENT.md).
 
-The URL is expected after successful deployment; live availability has not been verified. No installation or account is required for the browser-local demo. Choose Student or Teacher from the sidebar. Use only fictional data.
+Repository: [Group 7 on GitHub](https://github.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-7).
 
-## Features in the GitHub Pages edition
+## Quick start — full learning workspace
 
-| Student workspace | Teacher workspace |
-|---|---|
-| Dashboard with learning statistics | Dashboard with enrollment statistics |
-| Search/filter published classes | Create, edit, publish and cancel classes |
-| Enroll and withdraw; view personal schedule | Roster, attendance and CSV export |
-| 12 Korean flashcards with English/Vietnamese meanings | Create single-question multiple-choice assignments |
-| Saved vocabulary and six grammar lessons | View automatically graded submissions |
-| Six original TOPIK-style practice questions and score history | Post class announcements |
-| Submit assignments and view scores | View enrollment utilization and student reviews |
-| Class reviews, announcements and display-name profile | Class schedule |
-
-Both views support responsive layout, light/dark appearance and browser-local persistence. TOPIK-style questions are original practice material, not an official exam. The interface is English; vocabulary includes Korean and Vietnamese.
-
-## Quick start
+Install Python 3 and, from the repository root, run:
 
 ```sh
 python -m http.server 8000 --directory demo
 ```
 
-Open http://localhost:8000 in a browser. Click Reset demo data to restore the seeded workspace (this deletes local changes). One fictional student is enrolled in Everyday Korean and has a sample assignment.
+Open http://localhost:8000. No backend or account required. Use fictional information only. Switch Student/Teacher in the sidebar. Reset demo data restores fictional sample classes.
 
-### Demo walkthrough
+| Student | Teacher |
+|---|---|
+| Overview, search/filter/sort, enroll/withdraw, calendar, class reviews | Dashboard, create/edit/publish/cancel, roster and attendance CSV |
+| Flashcards, saved vocabulary, grammar and TOPIK-style practice with scores | Create auto-graded assignments and inspect gradebook |
+| Assignments, announcements and profile | Post announcements, enrollment analytics and feedback |
 
-1. Student → Learning center: reveal and save a flashcard.
-2. Student → TOPIK practice: submit six questions and inspect the score.
-3. Teacher → Manage classes: create a draft, publish it and inspect its roster.
-4. Student → Explore classes: enroll; check My classes and Calendar.
-5. Teacher → Assignments: create a question for that class.
-6. Student → Assignments: submit an answer. Teacher → Gradebook: inspect the score.
-7. Teacher → Students & attendance: mark attendance and export the CSV.
-8. Teacher → Announcements: post a message; switch to Student and view it.
+The full demo retains the existing local data key, dark appearance, and learning modules. The new UI adds month navigation, ICS export, KST validation, availability/status filters, sort, responsive sidebar and improved status/capacity information.
 
-## Architecture
+## React scheduling preview (optional)
 
-- `demo/`: HTML, CSS and native JavaScript modules. `model.mjs` contains domain rules, `content.mjs` contains original learning material, `app.mjs` renders views, and LocalStorage retains state.
-- `project/`: preserved original React/TypeScript application with Next-style API routes, Cloudflare D1 and Drizzle. The expanded demo features are **not** implemented in this backend.
-- `tests/`: JavaScript regression tests and SQLite registration-guard tests.
-- `.github/workflows/`: code quality, regression tests and Pages deployment.
-- `docs/engineering/`: architecture, ADRs, security, deployment, testing and course documentation.
-
-## Testing
+Requires Node.js 24 recommended (at least 22.13) and pnpm 11.25.0. This is a **separate, focused scheduling preview** sharing the API-mode React UI, with its own sample data. It does not replace the full learning demo.
 
 ```sh
-node --test tests/demo.test.mjs
-python tests/test_sql.py
+npm install -g pnpm@11.25.0
+cd project
+pnpm install --frozen-lockfile
+pnpm demo
 ```
 
-Local result: 18 JavaScript tests and 3 SQLite tests passed. JavaScript syntax was checked. Automated browser testing could not complete because the environment blocked localhost navigation; full browser and deployed-site verification remain pending. The original backend build and Cloudflare integration were not re-tested for this edition.
+Open the localhost URL shown in the terminal (normally http://127.0.0.1:5173).
 
-## Deployment
+## Backend mode (local D1)
 
-Commit the contents of the update package to the repository root, preserving paths. In Settings → Pages select GitHub Actions. In Actions select **Deploy K-Learn Hub demo** and run it on `main`. Deployment also triggers for relevant pushes to `main`. See [upload guide](UPLOAD_GUIDE.md). Organization permissions may be required.
+From `project/` once dependencies are installed:
 
-## Scope, privacy and limitations
+```sh
+pnpm build
+pnpm exec wrangler d1 execute DB --config dist/server/wrangler.json --local --persist-to .wrangler/state --file drizzle/0000_aberrant_ultimatum.sql
+pnpm exec wrangler d1 execute DB --config dist/server/wrangler.json --local --persist-to .wrangler/state --file drizzle/0001_registration_guard.sql
+pnpm exec wrangler d1 execute DB --config dist/server/wrangler.json --local --persist-to .wrangler/state --file drizzle/0002_capacity_update_guard.sql
+```
 
-This is an educational single-browser demonstration, not a production LMS. Role switching is not authentication. Data is not shared across devices, and quiz answers are visible in source code. No real student records, passwords or payment details should be entered. Attendance is recorded per class rather than per recurring session. There is no live video, external email delivery, file upload or official TOPIK exam integration. The demo does not provide the original backend WebMCP integration. A production release would require server-side authentication, authorization, database synchronization and additional testing.
+Run the three migration files in order on a fresh DB. For an already initialized DB, apply only missing migrations (guard files are idempotent). Create **dist/server/.dev.vars** with a private value `KLEARN_TEACHER_KEY=<your-random-secret-of-at-least-16-characters>`. Do not commit it. Then:
 
-## Course documentation
+```sh
+pnpm start --port 8787
+```
 
-- [Original project proposal and historical README](docs/engineering/initial-plan.md)
-- [Sprint 01](SPRINT_01.md)
-- [AI usage log](AI_LOG.md)
-- [Architecture](docs/engineering/architecture.md) · [ADR](docs/engineering/adr.md) · [API](docs/engineering/api.md)
-- [Security](docs/engineering/security.md) · [Testing](docs/engineering/testing.md) · [Course checklist](docs/engineering/checklist.md)
-- [Build log](project/BUILD_LOG.md) · [Licensing](docs/engineering/licensing.md)
+Open http://127.0.0.1:8787. Click Teacher and enter your key. Create a future class and publish it. API mode does not use fictional seeded data or silently fall back to demo. See [Run](docs/guides/RUN.md) for more details and [API](docs/api/README.md).
 
-Human review, course checklist confirmation and live deployment are still required. Historical plans are not evidence of completed work.
+## Verification
+
+```sh
+cd project
+pnpm lint
+pnpm typecheck
+pnpm test
+python ../tests/test_sql.py
+pnpm demo:build
+pnpm build
+```
+
+[Testing record](docs/guides/TESTING.md) · [CI workflow](.github/workflows/ci.yml) · [Security audit](docs/audits/SECURITY.md)
+
+## Team
+
+Group 7, CBNU Advanced Software Engineering.
+
+- [Chessy10](https://github.com/Chessy10) — confirmed GitHub account, latest commit on main is attributed to this account (Git author name ManhDo).
+- [trannguyenvu03](https://github.com/trannguyenvu03) — confirmed team member.
+- Git history also shows the contributor `huynhduyan15`; the team should confirm whether this is a current member.
+
+Repository history at commit `5756f46`: 25 commits authored under ManhDo (15), trannguyenvu03 (6), huynhduyan15 (4). No new remote commit is claimed by this local revision.
+
+## Architecture and scope
+
+React/TypeScript dashboard, Vinext (Next-compatible API routes), Vite, Cloudflare D1 with Drizzle ORM, pnpm and GitHub Actions. The full static demo consists of HTML/CSS/native JavaScript modules for richer educational interactions. The React scheduling preview shares its UI with the API app via a local data adapter. Teacher API operations require a server-side key. Duplicate bookings and over-capacity bookings are constrained via atomic SQL. There are no payments, full LMS, verified student accounts, automated email notifications or production-grade multi-user authentication.
+
+- [Documentation index](docs/README.md)
+- [Product vision](docs/product/VISION.md) and [original proposal](docs/product/ORIGINAL_PROPOSAL.md)
+- [Architecture diagram and critique](docs/architecture/ARCHITECTURE.md)
+- [Final repository checklist](docs/FINAL_CHECKLIST.md)
+
+## License
+
+[MIT License](LICENSE) proposed for the group's original work. The team must confirm licensing rights before public distribution. Vendored third-party code retains its own notices; see [Sites plugin license](project/build/sites-vite-plugin.LICENSE) and [Tailwind vendor license](project/vendor/shadcn-tailwind-4.13.0.LICENSE.md).
+
+## AI use
+
+ChatGPT/Codex assisted product planning, document drafts, implementation, security remediation and test preparation. See [AI_LOG.md](AI_LOG.md) for actual milestone entries and verification limitations. Team members remain responsible for reviewing, understanding, testing and approving all generated content. No interview or human review is claimed without evidence. The existing live deployment and prior history were verified; the new revision still requires GitHub push, CI and redeployment.

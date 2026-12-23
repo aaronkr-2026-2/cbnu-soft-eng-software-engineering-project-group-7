@@ -230,3 +230,24 @@ Tool: ChatGPT. Requested: complete current milestones and make a GitHub-hostable
 
 ## 2026-12-10 — Expanded browser-local learning workspace
 AI assisted with implementing the V2 static UI, class editing/withdrawal, flashcards, grammar content, practice scoring, assignments, attendance, CSV, announcements, reviews, profile and documentation. Local JavaScript and SQLite tests passed (18 + 3). Browser automation was blocked by environment policy at localhost navigation; no live deployment or human acceptance review is claimed. The original backend was retained and expanded functions are browser-local only. Human review and repository integration remain pending.
+
+## 23 December 2026 — professional revision and final checklist
+
+**Tools:** ChatGPT/Codex, Git, Node/pnpm, Python, Chromium browser tests, Wrangler/D1 local runtime.
+
+**Actual request:** Improve K-Learn professionally and satisfy the instructor's supplied Final Repo Checklist. User supplied the repository and confirmed member account.
+
+**Baseline:** Existing live Pages site opened; GitHub main commit 5756f46f8c0e1fb4d01d62af7515c291bf8f6388 was cloned read-only. Full history shows 25 commits (ManhDo 15, trannguyenvu03 6, huynhduyan15 4). No remote write, fake contribution, or review was performed. The baseline already included a rich browser-local learning demonstration; it was retained and improved.
+
+**Milestone consolidation (prepared today, not backdated):**
+
+- Weeks 2–3: revised vision, README with verified existing live URL, scope and confirmed account identities.
+- Week 4: canonical sprint/Markdown board document retained from historical plan.
+- Week 5: canonical persona and story files; simulated persona material labeled; actual interviews not claimed.
+- Weeks 6–8: documented architecture, deployment and monolith decision; preserved original learning demo, additional React scheduling preview and D1 application explicitly separate.
+- Weeks 9–10: implemented teacher-key API guard, atomic booking SQL, validation, capacity protection, CSV formula defense, responsive design and lint configuration.
+- Week 11: wrote and executed regression tests; browser smoke and local Worker/API verification performed. Human peer review and reviewed PR not claimed.
+- Week 12: created docs index, run/API guide, three ADRs, CI workflow and PR template.
+- Week 13/final: supplied MIT license text subject to group rights approval, final checklist and update guide. Existing third-party notices and prior presentation assets retained.
+
+**Verification:** See docs/guides/TESTING.md for actual test and build evidence. The original demo's modules and historical reports are preserved. Live Pages currently shows previous revision; the new revision still needs a real GitHub commit, CI, and deployment. No claim was made of submitting before the deadline, completing human interviews or deploying the new backend.
