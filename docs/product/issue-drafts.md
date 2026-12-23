@@ -1,5 +1,5 @@
 # GitHub Issue drafts
-Search existing Issues first and update a matching story if present. Record the actual URL beside its story in stories.md after creation.
+Search existing Issues first and update a matching story if present. Record the actual URL beside its story in USER_STORIES.md after creation.
 
 ## W5-A · Allocate the final seat once
 Story US-06 · C2 · F4/F6 · related sprint backlog BL-03. Suggested labels: story, reliability.

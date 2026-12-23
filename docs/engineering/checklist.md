@@ -4,7 +4,7 @@ Based on the dated course schedule https://courses.aaron.kr/courses/2026/cbnu-gr
 |---|---|---|
 | 1–3 | README, project idea, original MVP code | Confirm actual historical submission and live link |
 | 4 | SPRINT_01.md | Confirm actual board and sprint activity |
-| 5 | docs/product; issue URLs already in stories.md | Real interview, three corrections and team review |
+| 5 | docs/product; issue URLs already in USER_STORIES.md | Real interview, three corrections and team review |
 | 6 | architecture.md | Team review |
 | 7 | deployment.md, Pages workflow | Enable and verify live link |
 | 8 | adr.md | Defend monolith decision |
