@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#13352f" />
+    <meta
+      name="description"
+      content="K-Learn Hub: Korean language learning and classroom management"
+    />
+    <title>K-Learn Hub | Learning workspace</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="shell">
+      <aside id="sidebar">
+        <div class="brand">
+          <b>한</b>
+          <div>K-Learn <span>Hub</span><small>한국어 클래스</small></div>
+          <button
+            id="close-nav"
+            class="nav-close"
+            aria-label="Close navigation"
+          >
+            ×
+          </button>
+        </div>
+        <small class="side-label">Workspace</small>
+        <div class="roles">
+          <button id="student">Student</button
+          ><button id="teacher">Teacher</button>
+        </div>
+        <nav id="nav" aria-label="Main navigation"></nav>
+        <div class="aside-bottom">
+          <small>DEMO WORKSPACE · GROUP 7</small
+          ><button id="theme">◐ Toggle theme</button
+          ><button id="reset">Reset demo data</button>
+          <div class="profile-strip">
+            <span class="avatar" id="side-avatar">KL</span>
+            <div>
+              <strong id="role-name">Student workspace</strong
+              ><small>Browser-local demonstration</small>
+            </div>
+          </div>
+        </div>
+      </aside>
+      <button id="nav-backdrop" aria-label="Close navigation"></button>
+      <main>
+        <header>
+          <div class="breadcrumb">
+            <button id="open-nav" aria-label="Open navigation">☰</button
+            ><span id="role-crumb">Student</span
+            ><span aria-hidden="true">/</span
+            ><strong id="breadcrumb-page">Overview</strong>
+          </div>
+          <span id="today-label"></span>
+          <div class="avatar" id="avatar">KL</div>
+        </header>
+        <div class="page-title">
+          <h1 id="heading">Overview</h1>
+          <p id="page-subtitle"></p>
+        </div>
+        <div id="notice" role="status" aria-live="polite"></div>
+        <div id="content"></div>
+        <footer>
+          <span>K-Learn Hub · Group 7</span
+          ><span
+            >Demo data stays in this browser. Use fictional names and
+            example.com addresses only.</span
+          >
+        </footer>
+      </main>
+    </div>
+    <dialog id="modal" aria-labelledby="modal-title">
+      <form id="form">
+        <div class="modal-head">
+          <h2 id="modal-title"></h2>
+          <button type="button" id="close" aria-label="Close dialog">×</button>
+        </div>
+        <div id="fields"></div>
+        <p id="error" role="alert"></p>
+        <button id="submit" class="primary">Save</button>
+      </form>
+    </dialog>
+    <script type="module" src="app.mjs"></script>
+  </body>
+</html>

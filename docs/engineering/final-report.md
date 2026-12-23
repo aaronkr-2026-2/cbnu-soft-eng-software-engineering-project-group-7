@@ -1,0 +1,7 @@
+# K-Learn Hub — Group 7 engineering retrospective
+K-Learn Hub helps independent Korean teachers publish schedules and students reserve seats. The original MVP uses React, Next-style API routes and Cloudflare D1. Its baseline is the supplied ZIP commit 74089e3733af144cb13676912ff7c072ab115633, not a verified Week 2 snapshot.
+
+Before: class lifecycle and registration existed; capacity check preceded insertion, validation was uneven, and portability depended on managed runtime configuration. After: database insert guard, improved validation, standalone static demonstration, automated regression tests, CI workflows, architecture and API documentation. The demo mirrors the core lifecycle, does not share backend data, and intentionally does not implement real identity. Twelve automated logic/database tests passed locally. No claim of actual production deployment, original full-stack build, or user research. Scope remains small: no payment, course LMS, or microservices. Next priorities are a verified deployment, actual peer review, authentic user feedback, authorization, and D1 integration tests.
+
+## V2 extension
+The demo extends the initial registration MVP with student practice, saved vocabulary, teacher assignments, grades, attendance, announcements, reviews and analytics. See the root README for the actual feature inventory, test status and limitations. Live deployment and human review remain pending.
