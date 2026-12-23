@@ -1,21 +1,31 @@
-import { isValidId } from "@/lib/validation";
-import { asc, eq, sql } from "drizzle-orm";
-import { getDb } from "@/db";
+import { asc, eq } from "drizzle-orm";
+import { getD1, getDb } from "@/db";
 import { classes, registrations } from "@/db/schema";
+import { RESERVE_SEAT_SQL } from "@/lib/booking-sql";
+import { isValidId, isUpcoming, validateRegistration } from "@/lib/validation";
+import { requireTeacher } from "@/lib/teacher-access";
 
 export const dynamic = "force-dynamic";
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requireTeacher(request);
+  if (denied) return denied;
+  const { id } = await params;
+  if (!isValidId(id)) return Response.json({ error: "Invalid class ID." }, { status: 400 });
   try {
-    const { id } = await params;
-    if (!isValidId(id)) return Response.json({ error: "Invalid class ID." }, { status: 400 });
-    const rows = await getDb()
+    const db = getDb();
+    const [current] = await db
+      .select({ id: classes.id })
+      .from(classes)
+      .where(eq(classes.id, Number(id)))
+      .limit(1);
+    if (!current) return Response.json({ error: "Class not found." }, { status: 404 });
+    const rows = await db
       .select()
       .from(registrations)
       .where(eq(registrations.classId, Number(id)))
       .orderBy(asc(registrations.createdAt), asc(registrations.id));
-    return Response.json({ registrations: rows });
+    return Response.json({ registrations: rows }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Failed to load roster", error);
     return Response.json(
@@ -26,66 +36,50 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!isValidId(id)) return Response.json({ error: "Invalid class ID." }, { status: 400 });
+  let body: { name?: unknown; email?: unknown };
   try {
-    const { id } = await params;
-    if (!isValidId(id)) return Response.json({ error: "Invalid class ID." }, { status: 400 });
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "Invalid JSON." }, { status: 400 });
+  }
+  const studentName = typeof body?.name === "string" ? body.name.trim() : "";
+  const studentEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  const validation = validateRegistration(studentName, studentEmail);
+  if (validation) return Response.json({ error: validation }, { status: 400 });
+  try {
     const classId = Number(id);
-    const body = (await request.json().catch(() => null)) as { name?: unknown; email?: unknown } | null;
-    if (!body || typeof body.name !== "string" || typeof body.email !== "string") return Response.json({ error: "Invalid registration payload." }, { status: 400 });
-    const studentName = body.name?.trim() ?? "";
-    const studentEmail = body.email?.trim().toLowerCase() ?? "";
-    if (studentName.length < 2 || studentName.length > 100)
-      return Response.json({ error: "Please enter your full name." }, { status: 400 });
-    if (studentEmail.length > 254 || !emailPattern.test(studentEmail))
-      return Response.json({ error: "Please enter a valid email address." }, { status: 400 });
-
     const db = getDb();
-    const [selectedClass] = await db
-      .select({
-        id: classes.id,
-        title: classes.title,
-        capacity: classes.capacity,
-        status: classes.status,
-        registrationCount: sql<number>`count(${registrations.id})`,
-      })
-      .from(classes)
-      .leftJoin(registrations, eq(registrations.classId, classes.id))
-      .where(eq(classes.id, classId))
-      .groupBy(classes.id)
-      .limit(1);
-
-    if (!selectedClass) return Response.json({ error: "Class not found." }, { status: 404 });
-    if (selectedClass.status !== "published")
+    const [item] = await db.select().from(classes).where(eq(classes.id, classId)).limit(1);
+    if (!item) return Response.json({ error: "Class not found." }, { status: 404 });
+    if (item.status !== "published" || !isUpcoming(item))
       return Response.json(
         { error: "This class is not accepting registrations." },
         { status: 409 },
       );
-    if (Number(selectedClass.registrationCount) >= selectedClass.capacity)
-      return Response.json({ error: "This class is full." }, { status: 409 });
-
-    try {
-      const [registration] = await db
-        .insert(registrations)
-        .values({ classId, studentName, studentEmail })
-        .returning();
-      return Response.json({ registration, classTitle: selectedClass.title }, { status: 201 });
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? `${error.message} ${error.cause instanceof Error ? error.cause.message : String(error.cause ?? "")}`
-          : String(error);
-      if (message.includes("class_full")) return Response.json({ error: "This class is full." }, { status: 409 });
-      if (message.includes("class_not_open")) return Response.json({ error: "This class is not accepting registrations." }, { status: 409 });
-      if (message.toLowerCase().includes("unique")) {
-        return Response.json(
-          { error: "This email is already registered for the class." },
-          { status: 409 },
-        );
-      }
-      throw error;
+    const row = await getD1()
+      .prepare(RESERVE_SEAT_SQL)
+      .bind(classId, studentName, studentEmail)
+      .first();
+    if (!row) {
+      const duplicate = await getD1()
+        .prepare("SELECT id FROM registrations WHERE class_id = ? AND student_email = ?")
+        .bind(classId, studentEmail)
+        .first();
+      return Response.json(
+        {
+          error: duplicate
+            ? "This email is already registered."
+            : "This class is full or no longer open.",
+        },
+        { status: 409 },
+      );
     }
+    return Response.json({ registration: row, classTitle: item.title }, { status: 201 });
   } catch (error) {
-    console.error("Failed to register student", error);
+    // Never log registration payloads / student details.
+    console.error("Failed to register student", error instanceof Error ? error.name : "unknown");
     return Response.json({ error: "Registration could not be completed." }, { status: 500 });
   }
 }

@@ -1,13 +1,18 @@
-import { isValidDate, isValidTime, isValidText } from "@/lib/validation";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { validateClass, type ClassInput } from "@/lib/validation";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { classes, registrations } from "@/db/schema";
+import { requireTeacher } from "@/lib/teacher-access";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
     const teacherView = new URL(request.url).searchParams.get("view") === "teacher";
+    if (teacherView) {
+      const denied = await requireTeacher(request);
+      if (denied) return denied;
+    }
     const db = getDb();
     const query = db
       .select({
@@ -25,15 +30,24 @@ export async function GET(request: Request) {
       .leftJoin(registrations, eq(registrations.classId, classes.id))
       .groupBy(classes.id)
       .orderBy(asc(classes.classDate), asc(classes.startTime), desc(classes.id));
-
-    const rows = teacherView ? await query : await query.where(eq(classes.status, "published"));
-    return Response.json({
-      classes: rows.map((row) => ({
-        ...row,
-        registrationCount: Number(row.registrationCount),
-        remainingSeats: Math.max(0, row.capacity - Number(row.registrationCount)),
-      })),
-    });
+    const rows = teacherView
+      ? await query
+      : await query.where(
+          and(
+            eq(classes.status, "published"),
+            sql`${classes.classDate} || ' ' || ${classes.startTime} > strftime('%Y-%m-%d %H:%M','now','+9 hours')`,
+          ),
+        );
+    return Response.json(
+      {
+        classes: rows.map((row) => ({
+          ...row,
+          registrationCount: Number(row.registrationCount),
+          remainingSeats: Math.max(0, row.capacity - Number(row.registrationCount)),
+        })),
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     console.error("Failed to list classes", error);
     return Response.json({ error: "Classes are temporarily unavailable." }, { status: 500 });
@@ -41,46 +55,32 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const denied = await requireTeacher(request);
+  if (denied) return denied;
+  let body: Record<string, unknown>;
   try {
-    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!body || typeof body !== "object" || Array.isArray(body)) return Response.json({ error: "Invalid payload." }, { status: 400 });
-    const payload = {
-      title: String(body.title ?? "").trim(),
-      description: String(body.description ?? "").trim(),
-      level: String(body.level ?? "All levels").trim() || "All levels",
-      classDate: String(body.classDate ?? "").trim(),
-      startTime: String(body.startTime ?? "").trim(),
-      capacity: Number(body.capacity),
-      status: body.status === "published" ? ("published" as const) : ("draft" as const),
-    };
-    if (!isValidText(payload.title, 3, 100)) {
-      return Response.json(
-        { error: "Title must contain between 3 and 100 characters." },
-        { status: 400 },
-      );
-    }
-
-    if (!isValidText(payload.level, 1, 50)) return Response.json({ error: "Invalid level." }, { status: 400 });
-    if (!isValidDate(payload.classDate)) {
-      return Response.json({ error: "Please enter a valid class date." }, { status: 400 });
-    }
-
-    if (!isValidTime(payload.startTime)) {
-      return Response.json({ error: "Please enter a valid start time (HH:mm)." }, { status: 400 });
-    }
-
-    if (!isValidText(payload.description, 0, 1000)) {
-      return Response.json(
-        { error: "Description must not exceed 1000 characters." },
-        { status: 400 },
-      );
-    }
-    if (!Number.isInteger(payload.capacity) || payload.capacity < 1 || payload.capacity > 100) {
-      return Response.json(
-        { error: "Capacity must be a whole number between 1 and 100." },
-        { status: 400 },
-      );
-    }
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "Invalid JSON." }, { status: 400 });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    return Response.json({ error: "Invalid payload." }, { status: 400 });
+  const payload: ClassInput = {
+    title: typeof body.title === "string" ? body.title.trim() : "",
+    description: typeof body.description === "string" ? body.description.trim() : "",
+    level: typeof body.level === "string" ? body.level.trim() : "All levels",
+    classDate: typeof body.classDate === "string" ? body.classDate : "",
+    startTime: typeof body.startTime === "string" ? body.startTime : "",
+    capacity: typeof body.capacity === "number" ? body.capacity : NaN,
+    status: (body.status ?? "draft") as ClassInput["status"],
+  };
+  const validation = validateClass(payload);
+  if (validation || payload.status === "cancelled")
+    return Response.json(
+      { error: validation || "New classes must be draft or published." },
+      { status: 400 },
+    );
+  try {
     const [created] = await getDb().insert(classes).values(payload).returning();
     return Response.json({ class: created }, { status: 201 });
   } catch (error) {

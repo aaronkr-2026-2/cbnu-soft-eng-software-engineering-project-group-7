@@ -13,7 +13,13 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "demo": "vite --config vite.demo.config.ts",
+    "demo:build": "vite build --config vite.demo.config.ts",
+    "demo:preview": "vite preview --config vite.demo.config.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test ../tests/*.test.mjs",
+    "test:backend": "node --experimental-strip-types --test ../tests/booking.test.mjs ../tests/validation.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

@@ -1,742 +1,1407 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import {
+  ArrowDownToLine,
+  ArrowRight,
   BookOpenText,
   CalendarDays,
   Check,
+  ChevronLeft,
   ChevronRight,
-  CircleUserRound,
   Clock3,
   GraduationCap,
-  LoaderCircle,
+  LayoutDashboard,
+  List,
+  LockKeyhole,
   Plus,
   RefreshCw,
-  Sparkles,
+  Search,
   UsersRound,
+  X,
+  Menu,
+  Pencil,
+  CircleCheck,
+  CircleHelp,
 } from "lucide-react";
-import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
-import { Toaster } from "@/components/ui/sonner";
+  addToCalendar,
+  createService,
+  demoDate,
+  exportRoster,
+  getBookings,
+  recordBooking,
+  resetDemo,
+  type Booking,
+  type ClassItem,
+  type Registration,
+} from "../lib/class-data";
+import { isUpcoming, koreaNow, levels, type ClassInput } from "../lib/validation";
+import "./dashboard.css";
 
-type ClassItem = {
-  id: number;
-  title: string;
-  description: string;
-  level: string;
-  classDate: string;
-  startTime: string;
-  capacity: number;
-  status: "draft" | "published" | "cancelled";
-  registrationCount: number;
-  remainingSeats: number;
-};
-type Registration = { id: number; studentName: string; studentEmail: string; createdAt: string };
-type ModelContextLike = {
-  registerTool: (
-    tool: {
+type View = "classes" | "schedule" | "bookings" | "overview";
+type ModalState =
+  | { type: "edit"; item?: ClassItem }
+  | { type: "register"; item: ClassItem }
+  | { type: "roster"; item: ClassItem }
+  | { type: "confirm"; booking: Booking }
+  | { type: "access" }
+  | { type: "cancel"; item: ClassItem }
+  | null;
+const formatDate = (
+  date: string,
+  options: Intl.DateTimeFormatOptions = { weekday: "short", month: "short", day: "numeric" },
+) =>
+  new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(
+    new Date(date + "T12:00:00Z"),
+  );
+const errorText = (error: unknown) =>
+  error instanceof Error ? error.message : "Something went wrong. Please try again.";
+const percentage = (item: ClassItem) =>
+  Math.min(100, Math.round((item.registrationCount / item.capacity) * 100));
+const levelTone = (level: string) =>
+  ({
+    Beginner: "mint",
+    Intermediate: "blue",
+    Advanced: "purple",
+    "TOPIK I": "yellow",
+    "TOPIK II": "purple",
+  })[level] || "blue";
+const statusLabel = (item: ClassItem) =>
+  item.status === "published" && !isUpcoming(item)
+    ? "Completed"
+    : item.status === "published" && item.remainingSeats === 0
+      ? "Full"
+      : item.status[0].toUpperCase() + item.status.slice(1);
+
+export function KLearnDashboard({ demo = false }: { demo?: boolean }) {
+  const service = useMemo(() => createService(demo), [demo]);
+  const [teacher, setTeacher] = useState(false);
+  const [key, setKey] = useState("");
+  const [view, setView] = useState<View>("classes");
+  const [classes, setClasses] = useState<ClassItem[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const [level, setLevel] = useState("All");
+  const [status, setStatus] = useState("All");
+  const [sort, setSort] = useState("soonest");
+  const [modal, setModal] = useState<ModalState>(null);
+  const [mobile, setMobile] = useState(false);
+  const requestId = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const id = ++requestId.current;
+    setLoading(true);
+    setError("");
+    try {
+      const items = await service.list(teacher, key);
+      if (id === requestId.current) {
+        setClasses(items);
+        setBookings(getBookings(demo));
+      }
+    } catch (err) {
+      if (id === requestId.current) {
+        setClasses([]);
+        setError(errorText(err));
+      }
+    } finally {
+      if (id === requestId.current) setLoading(false);
+    }
+  }, [service, teacher, key, demo]);
+
+  const invalidateRequests = useCallback(() => {
+    requestId.current++;
+  }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void refresh(), 0);
+    return () => {
+      clearTimeout(timer);
+      invalidateRequests();
+    };
+  }, [refresh, invalidateRequests]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 5500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  // Optional WebMCP read-only discovery; no agent-triggered teacher mutations.
+  useEffect(() => {
+    if (demo) return;
+    type Tool = {
       name: string;
       title: string;
       description: string;
-      inputSchema: Record<string, unknown>;
-      annotations: { readOnlyHint: boolean; untrustedContentHint: boolean };
-      execute: (input: unknown) => Promise<unknown>;
-    },
-    options?: { signal?: AbortSignal },
-  ) => void | Promise<void>;
-};
-const today = new Date().toISOString().slice(0, 10);
-
-function dateLabel(value: string) {
-  return new Intl.DateTimeFormat("en", { weekday: "short", month: "short", day: "numeric" }).format(
-    new Date(`${value}T12:00:00`),
-  );
-}
-async function readJson(response: Response) {
-  const data = (await response.json()) as Record<string, unknown>;
-  if (!response.ok) throw new Error(String(data.error ?? "Something went wrong."));
-  return data;
-}
-
-export function KLearnDashboard() {
-  const [mode, setMode] = useState<"student" | "teacher">("student");
-  const [classes, setClasses] = useState<ClassItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
-  const [registrationClass, setRegistrationClass] = useState<ClassItem | null>(null);
-  const [rosterClass, setRosterClass] = useState<ClassItem | null>(null);
-  const [roster, setRoster] = useState<Registration[]>([]);
-  const [rosterLoading, setRosterLoading] = useState(false);
-
-  const loadClasses = useCallback(async () => {
-    setLoading(true);
-    setLoadError("");
-
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
-
-    try {
-      const response = await fetch(`/api/classes${mode === "teacher" ? "?view=teacher" : ""}`, {
-        signal: controller.signal,
-      });
-      const data = await readJson(response);
-      setClasses(data.classes as ClassItem[]);
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        setLoadError("Request timed out. Please try again.");
-      } else if (error instanceof TypeError) {
-        setLoadError("Network connection failed. Please check your connection and try again.");
-      } else {
-        setLoadError(error instanceof Error ? error.message : "Classes could not be loaded.");
+      inputSchema: object;
+      annotations: object;
+      execute: () => Promise<unknown>;
+    };
+    const context = (
+      document as Document & {
+        modelContext?: { registerTool: (tool: Tool, options: { signal: AbortSignal }) => unknown };
       }
-    } finally {
-      window.clearTimeout(timeoutId);
-      setLoading(false);
+    ).modelContext;
+    if (!context?.registerTool) return;
+    const controller = new AbortController();
+    try {
+      void Promise.resolve(
+        context.registerTool(
+          {
+            name: "list_published_classes",
+            title: "List Korean classes",
+            description: "Return upcoming Korean classes and available seats.",
+            inputSchema: { type: "object", properties: {}, additionalProperties: false },
+            annotations: { readOnlyHint: true, untrustedContentHint: true },
+            execute: () => service.list(false),
+          },
+          { signal: controller.signal },
+        ),
+      ).catch(console.warn);
+    } catch (err) {
+      console.warn("Optional WebMCP unavailable", err);
     }
-  }, [mode]);
+    return () => controller.abort();
+  }, [service, demo]);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => void loadClasses(), 0);
-    return () => window.clearTimeout(timer);
-  }, [loadClasses]);
-  useEffect(() => {
-    const modelContext = (document as Document & { modelContext?: ModelContextLike }).modelContext;
-    if (!modelContext?.registerTool) return;
-    const lifecycle = new AbortController();
-    const report = (error: unknown) => console.warn("WebMCP tool registration failed", error);
-
-    void Promise.resolve(
-      modelContext.registerTool(
-        {
-          name: "list_published_classes",
-          title: "List published Korean classes",
-          description: "Return the currently published K-Learn Hub classes and remaining seats.",
-          inputSchema: { type: "object", properties: {}, additionalProperties: false },
-          annotations: { readOnlyHint: true, untrustedContentHint: false },
-          async execute() {
-            const data = await readJson(await fetch("/api/classes"));
-            return { classes: data.classes };
-          },
-        },
-        { signal: lifecycle.signal },
-      ),
-    ).catch(report);
-
-    void Promise.resolve(
-      modelContext.registerTool(
-        {
-          name: "create_class_registration",
-          title: "Register for a Korean class",
-          description: "Register a student name and email for one published class.",
-          inputSchema: {
-            type: "object",
-            properties: {
-              classId: { type: "integer", minimum: 1 },
-              name: { type: "string", minLength: 2 },
-              email: { type: "string", format: "email" },
-            },
-            required: ["classId", "name", "email"],
-            additionalProperties: false,
-          },
-          annotations: { readOnlyHint: false, untrustedContentHint: false },
-          async execute(input) {
-            const value = input as { classId?: number; name?: string; email?: string };
-            if (!Number.isInteger(value.classId) || !value.name || !value.email)
-              throw new Error("classId, name, and email are required.");
-            const data = await readJson(
-              await fetch(`/api/classes/${value.classId}/registrations`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: value.name, email: value.email }),
-              }),
-            );
-            await loadClasses();
-            return {
-              status: "confirmed",
-              registration: data.registration,
-              classTitle: data.classTitle,
-            };
-          },
-        },
-        { signal: lifecycle.signal },
-      ),
-    ).catch(report);
-
-    return () => lifecycle.abort();
-  }, [loadClasses]);
-  const seats = useMemo(
-    () => classes.reduce((sum, item) => sum + item.remainingSeats, 0),
-    [classes],
+  function navigate(next: View) {
+    setView(next);
+    setQuery("");
+    setLevel("All");
+    setStatus("All");
+    setMobile(false);
+  }
+  function switchRole(next: boolean, accessKey = "") {
+    requestId.current++;
+    setClasses([]);
+    setError("");
+    setLoading(true);
+    setTeacher(next);
+    setKey(accessKey);
+    navigate(next ? "overview" : "classes");
+  }
+  function openTeacher() {
+    if (teacher) return;
+    if (demo) switchRole(true);
+    else setModal({ type: "access" });
+  }
+  const sorted = useMemo(
+    () =>
+      classes
+        .filter((item) => {
+          const matches = (item.title + " " + item.description + " " + item.level)
+            .toLowerCase()
+            .includes(query.toLowerCase().trim());
+          return (
+            matches &&
+            (level === "All" || item.level === level) &&
+            (status === "All" ||
+              (status === "available"
+                ? item.status === "published" && item.remainingSeats > 0 && isUpcoming(item)
+                : item.status === status))
+          );
+        })
+        .sort((a, b) =>
+          sort === "seats"
+            ? b.remainingSeats - a.remainingSeats
+            : sort === "title"
+              ? a.title.localeCompare(b.title)
+              : (a.classDate + a.startTime).localeCompare(b.classDate + b.startTime),
+        ),
+    [classes, query, level, status, sort],
   );
+  const upcoming = classes.filter((item) => item.status === "published" && isUpcoming(item));
+  const seats = upcoming.reduce((sum, item) => sum + item.remainingSeats, 0);
+  const registered = classes.reduce((sum, item) => sum + item.registrationCount, 0);
+  const capacity = upcoming.reduce((sum, item) => sum + item.capacity, 0);
+  const fill = capacity ? Math.round(((capacity - seats) / capacity) * 100) : 0;
 
-  async function togglePublished(item: ClassItem) {
+  async function changeStatus(item: ClassItem, nextStatus: ClassInput["status"]) {
+    setBusy(item.id);
     try {
-      await readJson(
-        await fetch(`/api/classes/${item.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: item.status === "published" ? "draft" : "published" }),
-        }),
-      );
-      toast.success(item.status === "published" ? "Class moved to draft" : "Class published");
-      await loadClasses();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Status could not be changed.");
-    }
-  }
-
-  async function openRoster(item: ClassItem) {
-    setRosterClass(item);
-    setRosterLoading(true);
-    try {
-      const data = await readJson(await fetch(`/api/classes/${item.id}/registrations`));
-      setRoster(data.registrations as Registration[]);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Roster could not be loaded.");
-      setRoster([]);
+      await service.save({ ...item, status: nextStatus }, item.id, key);
+      setModal(null);
+      setNotice(`Class ${nextStatus === "draft" ? "moved to draft" : nextStatus}.`);
+      await refresh();
+    } catch (err) {
+      setNotice(errorText(err));
     } finally {
-      setRosterLoading(false);
+      setBusy(null);
     }
   }
+  const nav = teacher
+    ? [
+        { id: "overview" as View, label: "Overview", icon: LayoutDashboard },
+        { id: "classes" as View, label: "Manage classes", icon: BookOpenText },
+        { id: "schedule" as View, label: "Schedule", icon: CalendarDays },
+      ]
+    : [
+        { id: "classes" as View, label: "Explore classes", icon: BookOpenText },
+        { id: "schedule" as View, label: "Schedule", icon: CalendarDays },
+        { id: "bookings" as View, label: "My bookings", icon: CircleCheck },
+      ];
+  const heading =
+    view === "schedule"
+      ? "Class schedule"
+      : view === "bookings"
+        ? "My bookings"
+        : teacher
+          ? view === "overview"
+            ? "Teaching overview"
+            : "Manage classes"
+          : "Explore Korean classes";
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      <Toaster richColors position="top-center" />
-      <header className="border-b border-border bg-white/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <div className="flex items-center gap-3">
-            <div className="grid size-11 place-items-center rounded-[14px] bg-primary text-primary-foreground shadow-sm">
-              <span className="text-lg font-black tracking-[-0.08em]">한</span>
-            </div>
-            <div>
-              <p className="text-[1.1rem] font-extrabold leading-none tracking-[-0.035em]">
-                K-Learn Hub
-              </p>
-              <p className="mt-1 text-xs font-medium text-muted-foreground">
-                Classroom, clearly organized.
-              </p>
-            </div>
+    <div className="kl-app">
+      <aside className={`kl-sidebar ${mobile ? "mobile-open" : ""}`}>
+        <div className="kl-brand">
+          <span className="kl-logo">한</span>
+          <div>
+            <strong>
+              K-Learn<span> Hub</span>
+            </strong>
+            <small>한국어 클래스</small>
           </div>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span className="hidden sm:inline">MVP demo</span>
-            <span className="size-2 rounded-full bg-emerald-500" aria-label="Online" />
-          </div>
+          <button
+            className="kl-icon mobile-close"
+            onClick={() => setMobile(false)}
+            aria-label="Close navigation"
+          >
+            <X />
+          </button>
         </div>
-      </header>
-
-      <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-12">
-        <section className="mb-8 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-          <div className="max-w-2xl">
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/15 bg-primary/5 px-3 py-1.5 text-xs font-bold text-primary">
-              <Sparkles className="size-3.5" /> Korean learning, without admin chaos
-            </div>
-            <h1 className="text-balance text-4xl font-black tracking-[-0.055em] sm:text-5xl">
-              {mode === "student"
-                ? "Choose your next Korean class."
-                : "Run your classes from one calm place."}
-            </h1>
-            <p className="mt-4 max-w-xl text-base leading-7 text-muted-foreground">
-              {mode === "student"
-                ? "See upcoming sessions, check availability, and reserve your place in a few seconds."
-                : "Publish a class, watch registrations come in, and keep every roster in one view."}
-            </p>
-          </div>
-          <Tabs value={mode} onValueChange={(value) => setMode(value as "student" | "teacher")}>
-            <TabsList className="h-12 rounded-2xl bg-muted p-1.5">
-              <TabsTrigger value="student" className="h-9 gap-2 rounded-xl px-4">
-                <GraduationCap className="size-4" /> Student
-              </TabsTrigger>
-              <TabsTrigger value="teacher" className="h-9 gap-2 rounded-xl px-4">
-                <BookOpenText className="size-4" /> Teacher
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </section>
-
-        <section className="mb-8 grid gap-3 sm:grid-cols-3">
-          <StatCard
-            icon={<CalendarDays />}
-            label={mode === "student" ? "Upcoming classes" : "All classes"}
-            value={String(classes.length)}
-          />
-          <StatCard
-            icon={<UsersRound />}
-            label={mode === "student" ? "Open seats" : "Registrations"}
-            value={String(
-              mode === "student"
-                ? seats
-                : classes.reduce((sum, item) => sum + item.registrationCount, 0),
-            )}
-          />
-          <StatCard
-            icon={<CircleUserRound />}
-            label="Current view"
-            value={mode === "student" ? "Student" : "Teacher"}
-          />
-        </section>
-
-        <section>
-          <div className="mb-5 flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-extrabold tracking-tight">
-                {mode === "student" ? "Upcoming classes" : "Class management"}
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {mode === "student"
-                  ? "Only published classes are visible here."
-                  : "Draft, publish, and review your class rosters."}
-              </p>
-            </div>
-            {mode === "teacher" && (
-              <CreateClassDialog
-                open={createOpen}
-                onOpenChange={setCreateOpen}
-                onCreated={loadClasses}
-              />
-            )}
-          </div>
-
-          {loading ? (
-            <div className="grid min-h-64 place-items-center rounded-[28px] border border-border bg-card">
-              <LoaderCircle
-                className="size-7 animate-spin text-primary"
-                aria-label="Loading classes"
-              />
-            </div>
-          ) : loadError ? (
-            <div className="rounded-[28px] border border-red-200 bg-red-50 p-8 text-center">
-              <p className="font-bold text-red-900">We couldn’t load the class schedule.</p>
-              <p className="mt-2 text-sm text-red-700">{loadError}</p>
-              <Button variant="outline" className="mt-5" onClick={() => void loadClasses()}>
-                <RefreshCw className="size-4" /> Try again
-              </Button>
-            </div>
-          ) : classes.length === 0 ? (
-            <div className="rounded-[28px] border border-dashed border-border bg-card p-10 text-center">
-              <CalendarDays className="mx-auto size-9 text-muted-foreground" />
-              <h3 className="mt-4 font-extrabold">
-                {mode === "student" ? "No published classes yet" : "Create your first class"}
-              </h3>
-              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
-                {mode === "student"
-                  ? "Please check again soon. New classes will appear here when the teacher publishes them."
-                  : "Start with one focused session. You can keep it as a draft until the details are ready."}
-              </p>
-            </div>
-          ) : (
-            <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-              {classes.map((item) => (
-                <ClassCard
-                  key={item.id}
-                  item={item}
-                  mode={mode}
-                  onRegister={() => setRegistrationClass(item)}
-                  onRoster={() => void openRoster(item)}
-                  onToggle={() => void togglePublished(item)}
-                />
-              ))}
+        <div className="kl-side-label">Workspace</div>
+        <div className="kl-switch" aria-label="Workspace role">
+          <button className={!teacher ? "active" : ""} onClick={() => teacher && switchRole(false)}>
+            <GraduationCap size={17} /> Student
+          </button>
+          <button className={teacher ? "active" : ""} onClick={openTeacher}>
+            <BookOpenText size={17} /> Teacher
+          </button>
+        </div>
+        <nav aria-label="Main navigation">
+          {nav.map((entry) => (
+            <button
+              key={entry.id}
+              className={view === entry.id ? "selected" : ""}
+              aria-current={view === entry.id ? "page" : undefined}
+              onClick={() => navigate(entry.id)}
+            >
+              <entry.icon size={20} /> {entry.label}
+              {view === entry.id && <ChevronRight size={16} className="nav-arrow" />}
+            </button>
+          ))}
+        </nav>
+        <div className="kl-side-bottom">
+          {demo && (
+            <div className="kl-demo-note">
+              <CircleHelp size={18} />
+              <div>
+                <strong>Demo workspace</strong>
+                <small>Sample data stays in this browser.</small>
+                <button
+                  onClick={() => {
+                    if (window.confirm("Reset all sample classes and demo bookings?")) {
+                      resetDemo();
+                      void refresh();
+                      setNotice("Demo data reset.");
+                    }
+                  }}
+                >
+                  Reset demo data
+                </button>
+              </div>
             </div>
           )}
-        </section>
+          <div className="kl-profile">
+            <div className="kl-avatar">{teacher ? "T" : "S"}</div>
+            <div>
+              <strong>{teacher ? "Teacher workspace" : "Student workspace"}</strong>
+              <small>{demo ? "Local demonstration" : "K-Learn Hub"}</small>
+            </div>
+          </div>
+        </div>
+      </aside>
+      {mobile && (
+        <button
+          className="kl-backdrop"
+          onClick={() => setMobile(false)}
+          aria-label="Close navigation"
+        />
+      )}
+      <div className="kl-main">
+        <header className="kl-topbar">
+          <div className="kl-crumb">
+            <button
+              className="kl-icon mobile-menu"
+              onClick={() => setMobile(true)}
+              aria-label="Open navigation"
+            >
+              <Menu />
+            </button>
+            <span>{teacher ? "Teacher" : "Student"}</span>
+            <ChevronRight size={15} />
+            <strong>{heading}</strong>
+          </div>
+          <div className="kl-top-actions">
+            <span className="kl-date">
+              <CalendarDays size={16} />{" "}
+              {formatDate(koreaNow().slice(0, 10), {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })}{" "}
+              · KST
+            </span>
+            <button
+              className="kl-icon"
+              onClick={() => void refresh()}
+              disabled={loading}
+              aria-label="Refresh classes"
+            >
+              <RefreshCw size={19} />
+            </button>
+          </div>
+        </header>
+        <main className="kl-content">
+          <section className="kl-heading">
+            <div>
+              <p className="kl-eyebrow">{teacher ? "TEACHER WORKSPACE" : "LEARNING WORKSPACE"}</p>
+              <h1>{heading}</h1>
+              <p>
+                {view === "bookings"
+                  ? "Your booking confirmations saved on this device."
+                  : view === "schedule"
+                    ? "Browse class dates and times in Korea Standard Time."
+                    : teacher
+                      ? "Create classes, manage capacity, and track student registrations."
+                      : "Find a class that fits your level and reserve a seat."}
+              </p>
+            </div>
+            {teacher && (
+              <button className="kl-button primary" onClick={() => setModal({ type: "edit" })}>
+                <Plus size={19} /> New class
+              </button>
+            )}
+          </section>
+          {!teacher && view === "classes" && (
+            <div className="kl-hero">
+              <div>
+                <span>안녕하세요! · Hello!</span>
+                <h2>Make Korean part of your day.</h2>
+                <p>Build confidence, one class at a time.</p>
+                <button
+                  className="kl-button hero-button"
+                  onClick={() =>
+                    document.getElementById("class-list")?.scrollIntoView({ behavior: "smooth" })
+                  }
+                >
+                  Browse classes <ArrowRight size={18} />
+                </button>
+              </div>
+              <div className="kl-hero-art" aria-hidden="true">
+                <div className="kl-language-card one">
+                  <small>HELLO</small>
+                  <strong>안녕</strong>
+                </div>
+                <div className="kl-language-card two">
+                  <small>LEARN</small>
+                  <strong>배우다</strong>
+                </div>
+                <div className="kl-language-card three">
+                  <small>THANK YOU</small>
+                  <strong>감사해요</strong>
+                </div>
+              </div>
+            </div>
+          )}
+          {(view === "classes" || view === "overview") && (
+            <section className="kl-stats" aria-label="Summary">
+              <Stat
+                icon={<CalendarDays />}
+                title="Upcoming classes"
+                value={loading || error ? "—" : upcoming.length}
+                tone="mint"
+              />
+              <Stat
+                icon={<UsersRound />}
+                title={teacher ? "Total registrations" : "Available seats"}
+                value={loading || error ? "—" : teacher ? registered : seats}
+                tone="blue"
+              />
+              <Stat
+                icon={teacher ? <LayoutDashboard /> : <CircleCheck />}
+                title={teacher ? "Upcoming occupancy" : "My bookings"}
+                value={loading || error ? "—" : teacher ? `${fill}%` : bookings.length}
+                tone="purple"
+              />
+              {teacher && (
+                <Stat
+                  icon={<Pencil />}
+                  title="Draft classes"
+                  value={
+                    loading || error
+                      ? "—"
+                      : classes.filter((item) => item.status === "draft").length
+                  }
+                  tone="yellow"
+                />
+              )}
+            </section>
+          )}
+          {error ? (
+            <div className="kl-empty" role="alert">
+              <CircleHelp size={32} />
+              <h3>Could not load classes</h3>
+              <p>{error}</p>
+              <button className="kl-button primary" onClick={() => void refresh()}>
+                Try again
+              </button>
+              {teacher && !demo && (
+                <button
+                  className="kl-button secondary"
+                  onClick={() => setModal({ type: "access" })}
+                >
+                  Change access key
+                </button>
+              )}
+            </div>
+          ) : loading ? (
+            <div className="kl-loading" role="status">
+              Loading your workspace…
+            </div>
+          ) : view === "bookings" ? (
+            bookings.length ? (
+              <div className="kl-panel">
+                <div className="kl-table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Class</th>
+                        <th>Original date / time (KST)</th>
+                        <th>Booking ID</th>
+                        <th>Calendar</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bookings.map((b) => (
+                        <tr key={b.id}>
+                          <td>
+                            <strong>{b.title}</strong>
+                          </td>
+                          <td>
+                            {formatDate(b.classDate)} · {b.startTime}
+                          </td>
+                          <td>#{b.id}</td>
+                          <td>
+                            <button
+                              className="kl-button secondary small"
+                              onClick={() => addToCalendar(b)}
+                            >
+                              <ArrowDownToLine size={16} /> .ics
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="kl-footnote">
+                  These are local confirmation receipts, not a synchronized account. Check the
+                  current schedule with your teacher before attending.
+                </p>
+              </div>
+            ) : (
+              <Empty
+                title="No bookings yet"
+                description="Reserve your first class to see a confirmation here."
+                action={
+                  <button className="kl-button primary" onClick={() => navigate("classes")}>
+                    Explore classes
+                  </button>
+                }
+              />
+            )
+          ) : view === "schedule" ? (
+            <Schedule
+              classes={teacher ? classes.filter((item) => item.status !== "cancelled") : upcoming}
+              onSelect={(item) =>
+                setModal(teacher ? { type: "edit", item } : { type: "register", item })
+              }
+              teacher={teacher}
+            />
+          ) : (
+            <section id="class-list" className="kl-list">
+              <div className="kl-section-title">
+                <div>
+                  <h2>{teacher ? "Classes" : "Available classes"}</h2>
+                  <p>
+                    {sorted.length} {sorted.length === 1 ? "class" : "classes"} found
+                  </p>
+                </div>
+                {teacher && view === "overview" && (
+                  <button className="kl-button text" onClick={() => navigate("classes")}>
+                    Manage classes <ArrowRight size={17} />
+                  </button>
+                )}
+              </div>
+              <div className="kl-filters">
+                <label className="kl-search">
+                  <Search size={19} />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search classes..."
+                    aria-label="Search classes"
+                  />
+                </label>
+                <label>
+                  <span className="sr-only">Level</span>
+                  <select
+                    value={level}
+                    onChange={(e) => setLevel(e.target.value)}
+                    aria-label="Filter by level"
+                  >
+                    <option value="All">All levels</option>
+                    {[...new Set(classes.map((item) => item.level))].sort().map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span className="sr-only">Status</span>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                    aria-label="Filter by status"
+                  >
+                    <option value="All">{teacher ? "All statuses" : "All availability"}</option>
+                    <option value="available">Seats available</option>
+                    {teacher && (
+                      <>
+                        <option value="published">Published</option>
+                        <option value="draft">Draft</option>
+                        <option value="cancelled">Cancelled</option>
+                      </>
+                    )}
+                  </select>
+                </label>
+                <label>
+                  <span className="sr-only">Sort</span>
+                  <select
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value)}
+                    aria-label="Sort classes"
+                  >
+                    <option value="soonest">Soonest first</option>
+                    <option value="seats">Most seats</option>
+                    <option value="title">Title A–Z</option>
+                  </select>
+                </label>
+              </div>
+              {sorted.length === 0 ? (
+                <Empty
+                  title="No matching classes"
+                  description="Try a different search or filter."
+                  action={
+                    <button
+                      className="kl-button secondary"
+                      onClick={() => {
+                        setQuery("");
+                        setLevel("All");
+                        setStatus("All");
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  }
+                />
+              ) : teacher ? (
+                <div className="kl-panel kl-table-wrap">
+                  <table className="kl-class-table">
+                    <thead>
+                      <tr>
+                        <th>Class / Level</th>
+                        <th>Schedule (KST)</th>
+                        <th>Enrollment</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sorted.map((item) => (
+                        <tr key={item.id}>
+                          <td>
+                            <strong>{item.title}</strong>
+                            <span className="kl-table-level">{item.level}</span>
+                          </td>
+                          <td>
+                            {formatDate(item.classDate)}
+                            <span className="kl-table-level">{item.startTime}</span>
+                          </td>
+                          <td>
+                            <div className="kl-table-progress">
+                              <span>
+                                {item.registrationCount}/{item.capacity}
+                              </span>
+                              <Progress item={item} />
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              className={`kl-status ${item.status} ${item.remainingSeats === 0 ? "full" : ""}`}
+                            >
+                              {statusLabel(item)}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="kl-row-actions">
+                              <button
+                                className="kl-icon"
+                                aria-label={`Edit ${item.title}`}
+                                title="Edit class"
+                                onClick={() => setModal({ type: "edit", item })}
+                              >
+                                <Pencil size={17} />
+                              </button>
+                              <button
+                                className="kl-icon"
+                                aria-label={`Roster for ${item.title}`}
+                                title="View roster"
+                                onClick={() => setModal({ type: "roster", item })}
+                              >
+                                <UsersRound size={17} />
+                              </button>
+                              {item.status === "draft" && (
+                                <button
+                                  className="kl-button secondary small"
+                                  disabled={busy === item.id || !isUpcoming(item)}
+                                  onClick={() => void changeStatus(item, "published")}
+                                >
+                                  Publish
+                                </button>
+                              )}
+                              {item.status === "published" && isUpcoming(item) && (
+                                <button
+                                  className="kl-button secondary small"
+                                  disabled={busy === item.id}
+                                  onClick={() => setModal({ type: "cancel", item })}
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="kl-cards">
+                  {sorted.map((item) => (
+                    <ClassCard
+                      key={item.id}
+                      item={item}
+                      onRegister={() => setModal({ type: "register", item })}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+          <footer className="kl-footer">
+            <span>K-Learn Hub · Group 7</span>
+            <span>
+              {demo
+                ? "Demonstration only · use fictional learner details"
+                : "Class times shown in KST"}
+            </span>
+          </footer>
+        </main>
       </div>
-
-      <RegistrationDialog
-        item={registrationClass}
-        onClose={() => setRegistrationClass(null)}
-        onRegistered={async () => {
-          setRegistrationClass(null);
-          await loadClasses();
-        }}
-      />
-      <RosterDialog
-        item={rosterClass}
-        registrations={roster}
-        loading={rosterLoading}
-        onClose={() => setRosterClass(null)}
-      />
-    </main>
+      {notice && (
+        <div className="kl-toast" role="status">
+          {notice}
+          <button className="kl-icon" onClick={() => setNotice("")} aria-label="Dismiss message">
+            <X size={16} />
+          </button>
+        </div>
+      )}
+      {modal?.type === "access" && (
+        <AccessDialog
+          onClose={() => setModal(null)}
+          onSubmit={async (entered) => {
+            await service.list(true, entered);
+            setModal(null);
+            switchRole(true, entered);
+          }}
+        />
+      )}
+      {modal?.type === "edit" && (
+        <ClassDialog
+          key={modal.item?.id || "new"}
+          item={modal.item}
+          onClose={() => setModal(null)}
+          onSubmit={async (payload) => {
+            await service.save(payload, modal.item?.id, key);
+            setModal(null);
+            setNotice(modal.item ? "Class updated." : "Class created.");
+            await refresh();
+          }}
+        />
+      )}
+      {modal?.type === "register" && (
+        <RegistrationDialog
+          item={modal.item}
+          demo={demo}
+          onClose={() => setModal(null)}
+          onSubmit={async (name, email) => {
+            const booking = await service.register(modal.item, name, email);
+            try {
+              recordBooking(demo, booking);
+            } catch {
+              setNotice("Registered, but the receipt could not be stored on this device.");
+            }
+            setModal({ type: "confirm", booking });
+            await refresh();
+          }}
+        />
+      )}
+      {modal?.type === "roster" && (
+        <RosterDialog
+          item={modal.item}
+          load={() => service.roster(modal.item.id, key)}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal?.type === "confirm" && (
+        <Dialog title="Booking confirmed" onClose={() => setModal(null)}>
+          <div className="kl-confirm">
+            <CircleCheck size={48} />
+            <h3>{modal.booking.title}</h3>
+            <p>
+              {formatDate(modal.booking.classDate)} · {modal.booking.startTime} KST
+            </p>
+            <p>Reference: #{modal.booking.id}</p>
+          </div>
+          <div className="kl-form-footer">
+            <button className="kl-button secondary" onClick={() => addToCalendar(modal.booking)}>
+              <CalendarDays size={17} /> Add to calendar
+            </button>
+            <button
+              className="kl-button primary"
+              onClick={() => {
+                setModal(null);
+                navigate("bookings");
+              }}
+            >
+              My bookings
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {modal?.type === "cancel" && (
+        <Dialog title="Cancel class?" onClose={() => setModal(null)}>
+          <p className="kl-dialog-copy">
+            Cancel {modal.item.title}? It will disappear from the student schedule. Existing roster
+            records are retained; notify enrolled students separately.
+          </p>
+          <div className="kl-form-footer">
+            <button className="kl-button secondary" onClick={() => setModal(null)}>
+              Keep class
+            </button>
+            <button
+              className="kl-button danger"
+              disabled={busy !== null}
+              onClick={() => void changeStatus(modal.item, "cancelled")}
+            >
+              Cancel class
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </div>
   );
 }
-
-function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+function Stat({
+  icon,
+  title,
+  value,
+  tone,
+}: {
+  icon: ReactNode;
+  title: string;
+  value: string | number;
+  tone: string;
+}) {
   return (
-    <div className="flex items-center gap-4 rounded-[20px] border border-border bg-card px-5 py-4 shadow-[0_8px_30px_rgb(24_39_75/4%)]">
-      <span className="grid size-11 place-items-center rounded-2xl bg-secondary text-primary [&>svg]:size-5">
-        {icon}
-      </span>
+    <div className="kl-stat">
+      <div className={`kl-stat-icon ${tone}`}>{icon}</div>
       <div>
-        <p className="text-xs font-semibold text-muted-foreground">{label}</p>
-        <p className="mt-0.5 text-xl font-black tracking-tight">{value}</p>
+        <span>{title}</span>
+        <strong>{value}</strong>
       </div>
     </div>
   );
 }
-
-function ClassCard({
-  item,
-  mode,
-  onRegister,
-  onRoster,
-  onToggle,
-}: {
-  item: ClassItem;
-  mode: "student" | "teacher";
-  onRegister: () => void;
-  onRoster: () => void;
-  onToggle: () => void;
-}) {
-  const full = item.remainingSeats === 0;
+function Progress({ item }: { item: ClassItem }) {
   return (
-    <article className="group flex min-h-[300px] flex-col rounded-[26px] border border-border bg-card p-6 shadow-[0_16px_50px_rgb(24_39_75/5%)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_20px_60px_rgb(24_39_75/9%)]">
-      <div className="flex items-start justify-between gap-3">
-        <Badge variant="secondary" className="rounded-full px-3 py-1 text-xs font-bold">
-          {item.level}
-        </Badge>
-        {mode === "teacher" && (
-          <Badge
-            variant={item.status === "published" ? "default" : "outline"}
-            className="rounded-full capitalize"
-          >
-            {item.status}
-          </Badge>
-        )}
+    <div
+      className="kl-progress"
+      role="progressbar"
+      aria-label="Seats filled"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percentage(item)}
+    >
+      <div
+        style={{ width: percentage(item) + "%" }}
+        className={item.remainingSeats === 0 ? "filled" : ""}
+      />
+    </div>
+  );
+}
+function ClassCard({ item, onRegister }: { item: ClassItem; onRegister: () => void }) {
+  return (
+    <article className="kl-class-card">
+      <div className={`kl-card-top ${levelTone(item.level)}`}>
+        <div className="kl-course-icon">
+          <BookOpenText size={25} />
+        </div>
+        <span className="kl-level">{item.level}</span>
+        <span className="kl-card-symbol" aria-hidden="true">
+          한
+        </span>
       </div>
-      <h3 className="mt-5 text-xl font-black leading-tight tracking-[-0.03em]">{item.title}</h3>
-      <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
-        {item.description || "A focused Korean-language session."}
-      </p>
-      <div className="mt-6 space-y-2.5 text-sm">
-        <p className="flex items-center gap-2.5">
-          <CalendarDays className="size-4 text-primary" />
-          <span className="font-semibold">{dateLabel(item.classDate)}</span>
-        </p>
-        <p className="flex items-center gap-2.5">
-          <Clock3 className="size-4 text-primary" />
-          <span>{item.startTime}</span>
-        </p>
-        <p className="flex items-center gap-2.5">
-          <UsersRound className="size-4 text-primary" />
+      <div className="kl-card-body">
+        <div className="kl-card-status">
+          <span
+            className={`kl-dot ${item.remainingSeats === 0 ? "full" : item.remainingSeats <= 3 ? "limited" : ""}`}
+          />
+          {item.remainingSeats === 0
+            ? "Class full"
+            : item.remainingSeats <= 3
+              ? "Few seats left"
+              : "Open for booking"}
+        </div>
+        <h3>{item.title}</h3>
+        <p className="kl-description">{item.description || "Korean language class."}</p>
+        <div className="kl-class-date">
+          <CalendarDays size={17} />
+          {formatDate(item.classDate)}
+          <span />
+          <Clock3 size={17} />
+          {item.startTime} KST
+        </div>
+        <div className="kl-capacity">
           <span>
-            {item.remainingSeats} of {item.capacity} seats available
+            <UsersRound size={16} /> Seats available
           </span>
-        </p>
-      </div>
-      <div className="mt-auto flex gap-2 pt-6">
-        {mode === "student" ? (
-          <Button className="h-11 w-full rounded-xl font-bold" disabled={full} onClick={onRegister}>
-            {full ? "Class full" : "Reserve a seat"}
-            <ChevronRight className="size-4" />
-          </Button>
-        ) : (
-          <>
-            <Button variant="outline" className="h-11 flex-1 rounded-xl" onClick={onRoster}>
-              View roster
-            </Button>
-            <Button
-              className="h-11 flex-1 rounded-xl"
-              variant={item.status === "published" ? "secondary" : "default"}
-              onClick={onToggle}
-            >
-              {item.status === "published" ? "Move to draft" : "Publish"}
-            </Button>
-          </>
-        )}
+          <strong>
+            {item.remainingSeats}/{item.capacity}
+          </strong>
+        </div>
+        <Progress item={item} />
+        <button
+          className="kl-button primary"
+          disabled={!item.remainingSeats || !isUpcoming(item)}
+          onClick={onRegister}
+        >
+          {item.remainingSeats ? "Reserve a seat" : "Class full"}
+          <ArrowRight size={18} />
+        </button>
       </div>
     </article>
   );
 }
-
-function CreateClassDialog({
-  open,
-  onOpenChange,
-  onCreated,
+function Empty({
+  title,
+  description,
+  action,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onCreated: () => Promise<void>;
+  title: string;
+  description: string;
+  action?: ReactNode;
 }) {
-  const [submitting, setSubmitting] = useState(false);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setSubmitting(true);
-
-    try {
-      await readJson(
-        await fetch("/api/classes", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(Object.fromEntries(form)),
-        }),
-      );
-      toast.success("Class created");
-      onOpenChange(false);
-      await onCreated();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Class could not be created.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button className="h-11 rounded-xl px-4 font-bold">
-          <Plus className="size-4" /> New class
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-3xl sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Create a class</DialogTitle>
-          <DialogDescription>
-            Add the essential details now. You can publish it immediately or keep it as a draft.
-          </DialogDescription>
-        </DialogHeader>
-        <CreateClassForm submitting={submitting} onSubmit={submit} />
-      </DialogContent>
-    </Dialog>
+    <div className="kl-empty">
+      <List size={34} />
+      <h3>{title}</h3>
+      <p>{description}</p>
+      {action}
+    </div>
   );
 }
-
-function CreateClassForm({
-  submitting,
+function Dialog({
+  title,
+  onClose,
+  children,
+  wide = false,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+    const current = ref.current;
+    return () => {
+      current?.close();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className={`kl-dialog ${wide ? "wide" : ""}`}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      aria-labelledby="dialog-title"
+    >
+      <div className="kl-dialog-head">
+        <h2 id="dialog-title">{title}</h2>
+        <button className="kl-icon" aria-label="Close dialog" onClick={onClose}>
+          <X size={21} />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+function FormError({ message }: { message: string }) {
+  return message ? (
+    <p className="kl-form-error" role="alert">
+      {message}
+    </p>
+  ) : null;
+}
+function ClassDialog({
+  item,
+  onClose,
   onSubmit,
 }: {
-  submitting: boolean;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
-}) {
-  return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <Field label="Class title" htmlFor="title">
-        <Input id="title" name="title" required placeholder="Everyday Korean Conversation" />
-      </Field>
-      <Field label="Description" htmlFor="description">
-        <Textarea
-          id="description"
-          name="description"
-          placeholder="What will students practice in this session?"
-        />
-      </Field>
-      <Field label="Level" htmlFor="level">
-        <Input id="level" name="level" defaultValue="Beginner" />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Date" htmlFor="classDate">
-          <Input id="classDate" name="classDate" type="date" min={today} required />
-        </Field>
-        <Field label="Start time" htmlFor="startTime">
-          <Input id="startTime" name="startTime" type="time" required />
-        </Field>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Maximum students" htmlFor="capacity">
-          <Input
-            id="capacity"
-            name="capacity"
-            type="number"
-            min="1"
-            max="100"
-            defaultValue="8"
-            required
-          />
-        </Field>
-        <Field label="Initial status" htmlFor="status">
-          <select
-            id="status"
-            name="status"
-            className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-          >
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
-          </select>
-        </Field>
-      </div>
-      <DialogFooter>
-        <Button type="submit" disabled={submitting} className="rounded-xl">
-          {submitting && <LoaderCircle className="size-4 animate-spin" />} Create class
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-function RegistrationDialog({
-  item,
-  onClose,
-  onRegistered,
-}: {
-  item: ClassItem | null;
+  item?: ClassItem;
   onClose: () => void;
-  onRegistered: () => Promise<void>;
+  onSubmit: (data: ClassInput) => Promise<void>;
 }) {
-  const [submitting, setSubmitting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!item) return;
-    const form = new FormData(event.currentTarget);
-    setSubmitting(true);
+    setBusy(true);
+    setError("");
+    const fields = new FormData(event.currentTarget);
+    const payload = {
+      title: String(fields.get("title")).trim(),
+      description: String(fields.get("description")).trim(),
+      level: String(fields.get("level")),
+      classDate: String(fields.get("classDate")),
+      startTime: String(fields.get("startTime")),
+      capacity: Number(fields.get("capacity")),
+      status: String(fields.get("status")) as ClassInput["status"],
+    };
     try {
-      await readJson(
-        await fetch(`/api/classes/${item.id}/registrations`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(Object.fromEntries(form)),
-        }),
-      );
-      toast.success(`Seat reserved for ${item.title}`);
-      await onRegistered();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Registration failed.");
+      await onSubmit(payload);
+    } catch (err) {
+      setError(errorText(err));
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   }
   return (
-    <Dialog open={Boolean(item)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="rounded-3xl sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Reserve your seat</DialogTitle>
-          <DialogDescription>
-            {item ? `${item.title} · ${dateLabel(item.classDate)} at ${item.startTime}` : ""}
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={submit} className="space-y-4">
-          <Field label="Full name" htmlFor="studentName">
-            <Input
-              id="studentName"
-              name="name"
-              minLength={2}
+    <Dialog title={item ? "Edit class" : "Create new class"} onClose={onClose}>
+      <form className="kl-form" onSubmit={submit}>
+        <label>
+          Class title
+          <input
+            name="title"
+            required
+            minLength={3}
+            maxLength={100}
+            defaultValue={item?.title}
+            placeholder="Everyday Korean Conversation"
+          />
+        </label>
+        <label>
+          Description
+          <textarea
+            name="description"
+            rows={3}
+            maxLength={1000}
+            defaultValue={item?.description}
+            placeholder="What will students learn?"
+          />
+        </label>
+        <div className="kl-form-grid">
+          <label>
+            Level
+            <select name="level" aria-label="Level" defaultValue={item?.level || "Beginner"}>
+              {[...new Set([...levels, ...(item ? [item.level] : [])])].map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Capacity
+            <input
+              name="capacity"
+              type="number"
+              min={Math.max(1, item?.registrationCount || 0)}
+              max={100}
               required
-              placeholder="Minji Kim"
-              autoComplete="name"
+              defaultValue={item?.capacity || 12}
             />
-          </Field>
-          <Field label="Email address" htmlFor="studentEmail">
-            <Input
-              id="studentEmail"
-              name="email"
-              type="email"
+          </label>
+          <label>
+            Class date
+            <input
+              name="classDate"
+              type="date"
               required
-              placeholder="minji@example.com"
-              autoComplete="email"
+              defaultValue={item?.classDate || demoDate(1)}
             />
-          </Field>
-          <p className="text-xs leading-5 text-muted-foreground">
-            We use this information only to manage your class registration in this demo.
-          </p>
-          <DialogFooter>
-            <Button type="submit" disabled={submitting} className="rounded-xl">
-              {submitting ? (
-                <LoaderCircle className="size-4 animate-spin" />
-              ) : (
-                <Check className="size-4" />
-              )}{" "}
-              Confirm registration
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
+          </label>
+          <label>
+            Start time (KST)
+            <input
+              name="startTime"
+              type="time"
+              required
+              defaultValue={item?.startTime || "10:00"}
+            />
+          </label>
+        </div>
+        <label>
+          Status
+          <select name="status" aria-label="Status" defaultValue={item?.status || "draft"}>
+            <option value="draft">Draft</option>
+            <option value="published">Published</option>
+            {item && <option value="cancelled">Cancelled</option>}
+          </select>
+        </label>
+        <FormError message={error} />
+        <div className="kl-form-footer">
+          <button type="button" className="kl-button secondary" onClick={onClose}>
+            Close
+          </button>
+          <button type="submit" className="kl-button primary" disabled={busy}>
+            {busy ? "Saving…" : item ? "Save changes" : "Create class"}
+          </button>
+        </div>
+      </form>
     </Dialog>
   );
 }
-
+function RegistrationDialog({
+  item,
+  demo,
+  onClose,
+  onSubmit,
+}: {
+  item: ClassItem;
+  demo: boolean;
+  onClose: () => void;
+  onSubmit: (name: string, email: string) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const fields = new FormData(event.currentTarget);
+    try {
+      await onSubmit(String(fields.get("name")), String(fields.get("email")));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title="Reserve your seat" onClose={onClose}>
+      <div className="kl-registration-summary">
+        <strong>{item.title}</strong>
+        <p>
+          {formatDate(item.classDate)} · {item.startTime} KST · {item.remainingSeats} seats left
+        </p>
+      </div>
+      <form className="kl-form" onSubmit={submit}>
+        <label>
+          Full name
+          <input
+            name="name"
+            autoComplete="name"
+            minLength={2}
+            maxLength={100}
+            required
+            placeholder="Minji Kim"
+          />
+        </label>
+        <label>
+          Email address
+          <input
+            name="email"
+            autoComplete="email"
+            type="email"
+            maxLength={254}
+            required
+            placeholder="minji@example.com"
+          />
+        </label>
+        <p className="kl-footnote">
+          {demo
+            ? "Use fictional information in this local demo."
+            : "Your name and email are used for class registration and are visible to the teacher."}
+        </p>
+        <FormError message={error} />
+        <div className="kl-form-footer">
+          <button type="button" className="kl-button secondary" onClick={onClose}>
+            Close
+          </button>
+          <button
+            className="kl-button primary"
+            disabled={busy || !item.remainingSeats || !isUpcoming(item)}
+            type="submit"
+          >
+            <Check size={17} />
+            {busy ? "Reserving…" : "Confirm registration"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+function AccessDialog({
+  onClose,
+  onSubmit,
+}: {
+  onClose: () => void;
+  onSubmit: (key: string) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <Dialog title="Teacher access" onClose={onClose}>
+      <form
+        className="kl-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          setBusy(true);
+          setError("");
+          try {
+            await onSubmit(String(form.get("key")));
+          } catch (err) {
+            setError(errorText(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <p className="kl-dialog-copy">
+          Enter the teacher access key configured by your administrator.
+        </p>
+        <label>
+          Access key
+          <input name="key" type="password" required autoComplete="current-password" />
+        </label>
+        <FormError message={error} />
+        <div className="kl-form-footer">
+          <button className="kl-button primary" disabled={busy}>
+            <LockKeyhole size={16} />
+            {busy ? "Checking…" : "Unlock workspace"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
 function RosterDialog({
   item,
-  registrations,
-  loading,
+  load,
   onClose,
 }: {
-  item: ClassItem | null;
-  registrations: Registration[];
-  loading: boolean;
+  item: ClassItem;
+  load: () => Promise<Registration[]>;
   onClose: () => void;
 }) {
+  const [rows, setRows] = useState<Registration[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const loadRef = useRef(load);
+  useEffect(() => {
+    let active = true;
+    void loadRef
+      .current()
+      .then((result) => {
+        if (active) setRows(result);
+      })
+      .catch((err) => {
+        if (active) setError(errorText(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   return (
-    <Dialog open={Boolean(item)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="rounded-3xl sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{item?.title} roster</DialogTitle>
-          <DialogDescription>
-            {item ? `${item.registrationCount} of ${item.capacity} seats filled` : ""}
-          </DialogDescription>
-        </DialogHeader>
-        {loading ? (
-          <div className="grid min-h-40 place-items-center">
-            <LoaderCircle className="size-6 animate-spin text-primary" />
-          </div>
-        ) : registrations.length === 0 ? (
-          <div className="rounded-2xl bg-muted p-8 text-center">
-            <UsersRound className="mx-auto size-7 text-muted-foreground" />
-            <p className="mt-3 font-bold">No registrations yet</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Published classes will collect student registrations here.
-            </p>
-          </div>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Student</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Registered</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {registrations.map((registration) => (
-                <TableRow key={registration.id}>
-                  <TableCell className="font-semibold">{registration.studentName}</TableCell>
-                  <TableCell>{registration.studentEmail}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {new Date(registration.createdAt).toLocaleDateString()}
-                  </TableCell>
-                </TableRow>
+    <Dialog wide title="Class roster" onClose={onClose}>
+      <div className="kl-registration-summary">
+        <strong>{item.title}</strong>
+        <p>
+          {rows.length} / {item.capacity} registered
+        </p>
+      </div>
+      {loading ? (
+        <p role="status">Loading roster…</p>
+      ) : error ? (
+        <FormError message={error} />
+      ) : rows.length ? (
+        <div className="kl-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Registered</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.studentName}</td>
+                  <td>{row.studentEmail}</td>
+                  <td>{row.createdAt.slice(0, 10)}</td>
+                </tr>
               ))}
-            </TableBody>
-          </Table>
-        )}
-      </DialogContent>
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Empty title="No registrations" description="New student registrations will appear here." />
+      )}
+      <div className="kl-form-footer">
+        <button className="kl-button secondary" onClick={onClose}>
+          Close
+        </button>
+        <button
+          className="kl-button primary"
+          disabled={loading || Boolean(error) || !rows.length}
+          onClick={() => exportRoster(item.title, rows)}
+        >
+          <ArrowDownToLine size={17} /> Export CSV
+        </button>
+      </div>
     </Dialog>
   );
 }
-
-function Field({
-  label,
-  htmlFor,
-  children,
+function Schedule({
+  classes,
+  teacher,
+  onSelect,
 }: {
-  label: string;
-  htmlFor: string;
-  children: React.ReactNode;
+  classes: ClassItem[];
+  teacher: boolean;
+  onSelect: (item: ClassItem) => void;
 }) {
+  const [month, setMonth] = useState(() => koreaNow().slice(0, 7));
+  const [selected, setSelected] = useState(() => koreaNow().slice(0, 10));
+  const date = new Date(month + "-01T00:00:00Z");
+  const year = date.getUTCFullYear(),
+    m = date.getUTCMonth();
+  const offset = (date.getUTCDay() + 6) % 7;
+  const days = new Date(Date.UTC(year, m + 1, 0)).getUTCDate();
+  const shift = (delta: number) => {
+    const next = new Date(Date.UTC(year, m + delta, 1)).toISOString().slice(0, 7);
+    setMonth(next);
+    setSelected(next + "-01");
+  };
   return (
-    <div className="space-y-2">
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
-    </div>
+    <section className="kl-calendar-layout">
+      <div className="kl-panel kl-calendar">
+        <div className="kl-section-title">
+          <h2>{formatDate(month + "-01", { month: "long", year: "numeric" })}</h2>
+          <div className="kl-row-actions">
+            <button className="kl-icon" aria-label="Previous month" onClick={() => shift(-1)}>
+              <ChevronLeft />
+            </button>
+            <button className="kl-icon" aria-label="Next month" onClick={() => shift(1)}>
+              <ChevronRight />
+            </button>
+          </div>
+        </div>
+        <div className="kl-week">
+          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
+            <span key={day}>{day}</span>
+          ))}
+        </div>
+        <div className="kl-days">
+          {Array.from({ length: offset }, (_, i) => (
+            <span key={`space-${i}`} />
+          ))}
+          {Array.from({ length: days }, (_, i) => {
+            const day = month + "-" + String(i + 1).padStart(2, "0");
+            const count = classes.filter((item) => item.classDate === day).length;
+            return (
+              <button
+                key={day}
+                className={selected === day ? "selected" : ""}
+                onClick={() => setSelected(day)}
+                aria-label={`${day}, ${count} classes`}
+                aria-pressed={selected === day}
+              >
+                <strong>{i + 1}</strong>
+                {count > 0 && (
+                  <span>
+                    {count} class{count > 1 ? "es" : ""}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="kl-panel kl-day-list">
+        <h2>{formatDate(selected)}</h2>
+        {classes
+          .filter((item) => item.classDate === selected)
+          .sort((a, b) => a.startTime.localeCompare(b.startTime))
+          .map((item) => (
+            <button
+              key={item.id}
+              className="kl-day-item"
+              onClick={() => onSelect(item)}
+              disabled={!teacher && (!item.remainingSeats || !isUpcoming(item))}
+            >
+              <span>{item.startTime} KST</span>
+              <strong>{item.title}</strong>
+              <small>
+                {item.level} · {item.remainingSeats} seats
+              </small>
+            </button>
+          ))}
+        {!classes.some((item) => item.classDate === selected) && (
+          <p className="kl-footnote">No scheduled classes on this day.</p>
+        )}
+      </div>
+    </section>
   );
 }
