@@ -16,6 +16,9 @@ class Guards(unittest.TestCase):
         self.assertCountEqual(results,['ok','class_full']); self.assertEqual(self.db.execute('SELECT COUNT(*) FROM registrations').fetchone()[0],1)
     def test_cancelled(self):
         self.db.execute("UPDATE classes SET status='cancelled'");self.db.commit();self.assertEqual(self.book('a@example.com'),'class_not_open')
+    def test_capacity_reduction(self):
+        self.db.execute('UPDATE classes SET capacity=2');self.db.commit();self.assertEqual(self.book('a@example.com'),'ok');self.assertEqual(self.book('b@example.com'),'ok')
+        with self.assertRaises(sqlite3.IntegrityError): self.db.execute('UPDATE classes SET capacity=1 WHERE id=1')
     def test_duplicate(self):
         self.db.execute('UPDATE classes SET capacity=3');self.db.commit();self.assertEqual(self.book('a@example.com'),'ok');self.assertIn('UNIQUE',self.book('a@example.com'))
 if __name__=='__main__': unittest.main(verbosity=2)
